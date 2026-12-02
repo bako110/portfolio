@@ -61,20 +61,22 @@
     if (pending > 0) { container.classList.add("is-loading"); setTimeout(stop, 20000); }
   }
 
-  /* ---------- Compteurs animés ---------- */
-  document.querySelectorAll("[data-count]").forEach(function (el) {
-    var end = el.dataset.count === "projects" ? (SITE.projectsCount || PROJECTS.length) : +el.dataset.count, t0 = null;
-    if (reduce) { el.textContent = end; return; }
-    el.textContent = "0";
-    var tick = function (t) {
-      if (t0 === null) t0 = t;
-      var p = Math.min((t - t0 - 500) / 1200, 1);
-      if (p < 0) { requestAnimationFrame(tick); return; }
-      el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3)));
-      if (p < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+  /* ---------- Compteurs animés (lancés quand la page est prête) ---------- */
+  function startCounters() {
+    document.querySelectorAll("[data-count]").forEach(function (el) {
+      var end = el.dataset.count === "projects" ? (SITE.projectsCount || PROJECTS.length) : +el.dataset.count, t0 = null;
+      if (reduce) { el.textContent = end; return; }
+      el.textContent = "0";
+      var tick = function (t) {
+        if (t0 === null) t0 = t;
+        var p = Math.min((t - t0 - 400) / 1400, 1);
+        if (p < 0) { requestAnimationFrame(tick); return; }
+        el.textContent = Math.round(end * (1 - Math.pow(1 - p, 4)));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
 
   /* ---------- Menu mobile ---------- */
   var toggle = document.getElementById("menuToggle");
@@ -82,12 +84,14 @@
   function closeMenu() {
     if (!nav) return;
     nav.classList.remove("open");
+    root.classList.remove("menu-open");
     toggle.setAttribute("aria-expanded", "false");
     toggle.setAttribute("aria-label", S.openMenu);
   }
   if (toggle && nav) {
     toggle.addEventListener("click", function () {
       var open = nav.classList.toggle("open");
+      root.classList.toggle("menu-open", open);
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute("aria-label", open ? S.closeMenu : S.openMenu);
     });
@@ -109,7 +113,7 @@
     var eff = pref === "auto" ? (darkQuery.matches ? "dark" : "light") : pref;
     root.dataset.pref = pref;
     root.dataset.theme = eff;
-    if (themeMeta) themeMeta.content = eff === "dark" ? "#080d1c" : "#f5f8ff";
+    if (themeMeta) themeMeta.content = eff === "dark" ? "#0b0a09" : "#f7f3ec";
     if (themeBtn) themeBtn.setAttribute("aria-label", S.theme(LABELS[pref]));
     if (themeMenu) themeMenu.querySelectorAll("[data-pref]").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.pref === pref)); });
   }
@@ -159,19 +163,26 @@
 
   var isDesktop = function () { return window.matchMedia("(min-width: 761px)").matches; };
 
-  /* ---------- Transition douce entre les pages ---------- */
+  /* ---------- Rideau de transition entre les pages ---------- */
+  var curtainEl = document.querySelector(".curtain");
+  var VT = ("onpagereveal" in window) && location.protocol !== "file:";   /* transitions de page natives */
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[href]");
     if (!a || reduce || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    if (a.target === "_blank" || a.hasAttribute("download")) return;
+    if (a.target === "_blank" || a.hasAttribute("download") || /^mailto:|^tel:/i.test(a.getAttribute("href"))) return;
     var url = new URL(a.href, location.href);
-    if (url.origin !== location.origin || url.pathname === location.pathname) return;
+    if (url.origin !== location.origin || (url.pathname === location.pathname && url.hash)) return;
+    if (url.pathname === location.pathname) { e.preventDefault(); closeMenu(); return; }
+    if (VT) return;                       /* le navigateur gère la transition, sans délai */
     e.preventDefault();
     closeMenu();
-    document.body.classList.add("leaving");
-    setTimeout(function () { location.href = a.href; }, 280);
+    try { sessionStorage.setItem("nav", "1"); } catch (err) {}
+    if (curtainEl) { curtainEl.classList.remove("exit"); curtainEl.classList.add("cover"); }
+    setTimeout(function () { location.href = a.href; }, 650);
   });
-  window.addEventListener("pageshow", function () { document.body.classList.remove("leaving"); });
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted && curtainEl) curtainEl.className = "curtain";
+  });
 
   /* Avatar de l'en-tête : repli sur « RB » si l'image manque */
   document.querySelectorAll(".brand-mark img").forEach(function (img) {
@@ -188,25 +199,6 @@
   });
 
   document.querySelectorAll(".photo-frame").forEach(function (f) { watchImages(f, [].slice.call(f.querySelectorAll("img"))); });
-
-  /* Inclinaison 3D fluide (souris uniquement, via requestAnimationFrame) */
-  var frame = document.querySelector(".photo-frame");
-  if (frame && !reduce && window.matchMedia("(hover: hover)").matches) {
-    var box = frame.parentElement, tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
-    var loop = function () {
-      cx += (tx - cx) * 0.12; cy += (ty - cy) * 0.12;
-      frame.style.transform = "rotateY(" + cx.toFixed(2) + "deg) rotateX(" + cy.toFixed(2) + "deg)";
-      raf = (Math.abs(tx - cx) > 0.01 || Math.abs(ty - cy) > 0.01) ? requestAnimationFrame(loop) : 0;
-    };
-    var kick = function () { if (!raf) raf = requestAnimationFrame(loop); };
-    box.addEventListener("pointermove", function (e) {
-      var r = box.getBoundingClientRect();
-      tx = ((e.clientX - r.left) / r.width - 0.5) * 12;
-      ty = -((e.clientY - r.top) / r.height - 0.5) * 12;
-      kick();
-    });
-    box.addEventListener("pointerleave", function () { tx = ty = 0; kick(); });
-  }
 
   /* Lien CV : le CV dans la langue de la page, téléchargé en PDF */
   document.querySelectorAll("[data-cv]").forEach(function (a) {
@@ -254,13 +246,7 @@
     };
 
     slider.innerHTML =
-      '<div class="slides">' + PROJECTS.map(slideHTML).join("") + "</div>" +
-      '<div class="slider-ctrl">' +
-        '<div class="arrows"><button class="arrow" id="prev" aria-label="' + S.prev + '">←</button><button class="arrow" id="next" aria-label="' + S.next + '">→</button></div>' +
-        '<span class="counter" id="counter" aria-live="polite"></span>' +
-        '<div class="tabs" role="tablist" aria-label="' + S.tabs + '">' +
-          PROJECTS.map(function (p, i) { return '<button class="tab" role="tab" data-i="' + i + '" aria-label="' + p.name + '">' + p.name + "</button>"; }).join("") +
-        "</div></div>";
+      '<div class="slides">' + PROJECTS.map(slideHTML).join("") + "</div>";
 
     slider.querySelectorAll(".shot-cap").forEach(function (img) {
       var fail = function () { img.closest(".shot").classList.add("no-img"); };
@@ -270,58 +256,18 @@
 
     slider.querySelectorAll(".shot").forEach(function (s) { watchImages(s, [].slice.call(s.querySelectorAll("img"))); });
 
-    var slides = slider.querySelectorAll(".slide");
-    var tabs = slider.querySelectorAll(".tab");
-    var counter = document.getElementById("counter");
-    var cur = 0, lock = false;
-
-    var show = function (n) {
-      n = (n + slides.length) % slides.length;
-      slides.forEach(function (s, i) {
-        s.classList.toggle("active", i === n);
-        s.classList.toggle("before", i < n);
-        s.setAttribute("aria-hidden", (i === n || !isDesktop()) ? "false" : "true");
-      });
-      tabs.forEach(function (t, i) { t.setAttribute("aria-selected", String(i === n)); });
-      counter.textContent = (n + 1) + " / " + slides.length;
-      cur = n;
-      history.replaceState(null, "", "#" + PROJECTS[n].id);
-    };
-    var go = function (d) { show(cur + d); };
-
-    /* Départ : lien direct #id possible */
-    var start = PROJECTS.findIndex(function (p) { return "#" + p.id === location.hash; });
-    show(start > -1 ? start : 0);
-
-    document.getElementById("prev").addEventListener("click", function () { go(-1); });
-    document.getElementById("next").addEventListener("click", function () { go(1); });
-    tabs.forEach(function (t) { t.addEventListener("click", function () { show(+t.dataset.i); }); });
-
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowRight") go(1);
-      if (e.key === "ArrowLeft") go(-1);
-    });
-
-    /* Glisser au doigt */
-    var sx = 0, sy = 0;
-    slider.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-    slider.addEventListener("touchend", function (e) {
-      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-      if (isDesktop() && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
-    }, { passive: true });
-
-    /* Molette : fait défiler les projets (la page, elle, ne défile pas) */
-    window.addEventListener("wheel", function (e) {
-      if (!isDesktop() || lock || Math.abs(e.deltaY) < 20) return;
-      lock = true; setTimeout(function () { lock = false; }, 800);
-      go(e.deltaY > 0 ? 1 : -1);
-    }, { passive: true });
+    /* Lien direct #id : fait défiler jusqu'au projet */
+    if (location.hash) {
+      var target = document.getElementById(location.hash.slice(1));
+      if (target) setTimeout(function () { target.scrollIntoView({ block: "start" }); }, 60);
+    }
   }
 
   /* ---------- Fiche détaillée d'un projet ---------- */
   if (slider && PROJECTS.length) {
     var dlg = document.createElement("dialog");
     dlg.className = "detail";
+    dlg.setAttribute("data-lenis-prevent", "");
     dlg.setAttribute("aria-labelledby", "dTitle");
     document.body.appendChild(dlg);
     var lastFocus = null;
@@ -356,6 +302,7 @@
       dlg.querySelectorAll(".d-tile").forEach(function (t) { watchImages(t, [].slice.call(t.querySelectorAll("img"))); });
       lastFocus = document.activeElement;
       root.classList.add("modal-open");
+      if (window.__lenis) window.__lenis.stop();
       dlg.showModal();
       requestAnimationFrame(function () { dlg.classList.add("show"); });
       dlg.querySelector(".d-close").focus();
@@ -377,6 +324,7 @@
       setTimeout(function () {
         dlg.close();
         root.classList.remove("modal-open");
+        if (window.__lenis) window.__lenis.start();
         if (lastFocus && lastFocus.focus) lastFocus.focus();
       }, reduce ? 0 : 380);
     };
@@ -420,15 +368,300 @@
     });
   }
 
-  /* ---------- Mobile : apparition au défilement ---------- */
-  var targets = document.querySelectorAll(".slide, .skill, .step, .pillars li, .about, .contact");
-  targets.forEach(function (el) { el.classList.add("m-reveal"); });
-  if ("IntersectionObserver" in window) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
-    }, { threshold: 0.12 });
-    targets.forEach(function (el) { io.observe(el); });
-  } else {
-    targets.forEach(function (el) { el.classList.add("in"); });
+  /* ==========================================================
+     Mouvement : Lenis (défilement fluide) + GSAP / ScrollTrigger
+     Sans ces bibliothèques (hors ligne) ou avec « réduire les animations »,
+     le site reste complet : apparitions CSS simples, défilement natif.
+     ========================================================== */
+  var header = document.getElementById("site-header");
+  var bar = document.getElementById("progress");
+  var lastY = 0, ticking = false, maxScroll = 1;
+  var calcMax = function () { maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight); };
+  calcMax();
+  window.addEventListener("resize", calcMax);
+  window.addEventListener("load", calcMax);
+  if ("ResizeObserver" in window) new ResizeObserver(calcMax).observe(document.body);
+  var onScroll = function () {
+    var y = window.pageYOffset || 0;
+    if (bar) bar.style.transform = "scaleX(" + Math.min(1, y / maxScroll).toFixed(4) + ")";
+    if (header) {
+      header.classList.toggle("scrolled", y > 8);
+      header.classList.toggle("hide", y > lastY && y > 160 && !root.classList.contains("menu-open"));
+    }
+    lastY = y; ticking = false;
+  };
+  window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  onScroll();
+
+  var useGSAP = !!(window.gsap && window.ScrollTrigger) && !reduce;
+  var lenis = null;
+  var $ = function (sel, ctx) { return [].slice.call((ctx || document).querySelectorAll(sel)); };
+
+  /* Bandeau défilant sur l'accueil */
+  if ((document.body.dataset.page || "") === "accueil") {
+    var words = LANG === "en"
+      ? ["Full Stack", "Mobile apps", "Artificial intelligence", "Python", "React", "FastAPI", "DevOps"]
+      : ["Full Stack", "Applications mobiles", "Intelligence artificielle", "Python", "React", "FastAPI", "DevOps"];
+    var one = "<span>" + words.map(function (w) { return w + " <em>✦</em>"; }).join(" ") + "</span>";
+    var mq = document.createElement("div");
+    mq.className = "marquee"; mq.setAttribute("aria-hidden", "true");
+    mq.innerHTML = '<div class="marquee-track">' + one + one + "</div>";
+    var main = document.getElementById("contenu");
+    if (main) main.appendChild(mq);
   }
+
+  /* Lien « page suivante » en bas de chaque page */
+  (function () {
+    var pages = ["accueil", "apropos", "competences", "projets", "parcours", "contact"];
+    var files = ["index.html", "apropos.html", "competences.html", "projets.html", "parcours.html", "contact.html"];
+    var names = LANG === "en" ? ["Home", "About", "Skills", "Projects", "Journey", "Contact"] : ["Accueil", "À propos", "Compétences", "Projets", "Parcours", "Contact"];
+    var i = pages.indexOf(document.body.dataset.page || "");
+    var main = document.getElementById("contenu");
+    if (i < 0 || !main) return;
+    var n = (i + 1) % pages.length;
+    var a = document.createElement("a");
+    a.className = "next-page"; a.href = files[n];
+    a.innerHTML = "<small>" + (LANG === "en" ? "Next page" : "Page suivante") + "</small><b><span>" + names[n] + "</span><i aria-hidden=\"true\">→</i></b>";
+    main.appendChild(a);
+  })();
+
+  /* Découpe les titres en mots (chaque mot monte depuis un masque) */
+  function splitWords(el) {
+    var label = el.textContent.replace(/\s+/g, " ").trim();
+    var walk = function (node) {
+      [].slice.call(node.childNodes).forEach(function (n) {
+        if (n.nodeType === 3) {
+          var frag = document.createDocumentFragment();
+          n.textContent.split(/( )/).forEach(function (part) {
+            if (part === "") return;
+            if (part === " ") { frag.appendChild(document.createTextNode(" ")); return; }
+            var w = document.createElement("span"); w.className = "w";
+            var i = document.createElement("span"); i.className = "wi"; i.textContent = part;
+            w.appendChild(i); frag.appendChild(w);
+          });
+          node.replaceChild(frag, n);
+        } else if (n.nodeType === 1 && n.tagName !== "BR") walk(n);
+      });
+    };
+    walk(el);
+    el.setAttribute("aria-label", label);
+  }
+
+  var SPLIT = $(".hero h1, .page-head h1, .about-quote, .contact h2");
+  var INTRO = $(".hero-copy, .hero-photo, .page-head");
+  var SCROLLED = $(".about-quote, .about-body p, .pillars li, .skill, .step, .contact h2, .contact > p, .contact-links .btn, .slide, .marquee, .next-page");
+
+  if (useGSAP) {
+    gsap.registerPlugin(ScrollTrigger);
+    SPLIT.forEach(splitWords);
+
+    /* Lenis : défilement fluide, branché sur le ticker de GSAP */
+    if (window.Lenis) {
+      lenis = new Lenis({ duration: 1.3, easing: function (t) { return Math.min(1, 1.001 - Math.pow(2, -10 * t)); }, wheelMultiplier: 1, touchMultiplier: 1.5, smoothWheel: true });
+      window.__lenis = lenis;
+      lenis.on("scroll", ScrollTrigger.update);
+      gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
+      gsap.ticker.lagSmoothing(0);
+    }
+
+    /* États de départ (avant que la page ne soit visible) */
+    var introEls = [];
+    INTRO.forEach(function (box) {
+      var kids = box.classList.contains("hero-photo") ? [box] : $(":scope > *", box);
+      kids.forEach(function (k) {
+        if (k.querySelector(".wi")) gsap.set($(".wi", k), { yPercent: 118 });
+        else gsap.set(k, { opacity: 0, y: 40 });
+        introEls.push(k);
+      });
+    });
+    var inIntro = function (el) { return INTRO.some(function (b) { return b.contains(el); }); };
+    var later = SCROLLED.filter(function (el) { return !inIntro(el); });
+    later.forEach(function (el) {
+      var wi = $(".wi", el);
+      if (wi.length) gsap.set(wi, { yPercent: 118 }); else gsap.set(el, { opacity: 0, y: 56 });
+    });
+    $(".hero-photo .photo-frame").forEach(function (f) { gsap.set(f, { clipPath: "inset(100% 0% 0% 0%)" }); });
+  } else {
+    root.classList.add("no-gsap");
+  }
+
+  /* Anime tout ce qui est visible au chargement, puis arme les animations de défilement */
+  var started = false;
+  function startMotion() {
+    if (started) return; started = true;
+    root.classList.remove("is-loading-page");
+    root.classList.add("is-ready");
+    startCounters();
+
+    if (!useGSAP) {
+      /* Repli : apparition simple par IntersectionObserver */
+      var fb = $(".hero-copy > *, .hero-photo, .page-head > *, .about-quote, .about-body p, .pillars li, .skill, .step, .contact h2, .contact > p, .contact-links .btn, .slide, .marquee, .next-page, .footer");
+      var idx = new Map();
+      fb.forEach(function (el) {
+        var n = idx.get(el.parentNode) || 0; idx.set(el.parentNode, n + 1);
+        el.style.setProperty("--d", Math.min(n * 0.09, 0.45).toFixed(2) + "s");
+        el.classList.add("m-reveal");
+      });
+      $(".steps").forEach(function (st) { st.style.setProperty("--tl", "1"); });
+      $(".step").forEach(function (st) { st.classList.add("is-on"); });
+      if ("IntersectionObserver" in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+        }, { threshold: 0.1 });
+        fb.forEach(function (el) { io.observe(el); });
+      } else fb.forEach(function (el) { el.classList.add("in"); });
+      return;
+    }
+
+    /* 1. Entrée de la page */
+    var tl = gsap.timeline({ defaults: { ease: "power4.out" } });
+    INTRO.forEach(function (box) {
+      var isPhoto = box.classList.contains("hero-photo");
+      if (isPhoto) {
+        tl.set(box, { opacity: 1, y: 0 }, 0.2);
+        tl.to($(".photo-frame", box), { clipPath: "inset(0% 0% 0% 0%)", duration: 1.4, ease: "power4.inOut" }, 0.2);
+        tl.from($(".photo-frame img", box), { scale: 1.35, duration: 1.8, ease: "power3.out" }, 0.2);
+        tl.from($(".badge", box), { opacity: 0, scale: 0.6, duration: 0.9, stagger: 0.15, ease: "back.out(1.6)" }, 1.1);
+        return;
+      }
+      var at = 0;
+      $(":scope > *", box).forEach(function (k) {
+        var wi = $(".wi", k);
+        if (wi.length) { tl.to(wi, { yPercent: 0, duration: 1.25, stagger: 0.07 }, at); at += 0.15; }
+        else {
+          tl.to(k, { opacity: 1, y: 0, duration: 1.1, clearProps: "transform,opacity" }, at + 0.25);
+          if (k.classList.contains("actions") || k.classList.contains("hero-facts")) at += 0.08;
+          at += 0.12;
+        }
+      });
+    });
+
+    /* 2. Apparition pendant le défilement */
+    var ST = { start: "top 90%", once: true };
+    later.forEach(function (el) {
+      var wi = $(".wi", el);
+      if (wi.length) {
+        gsap.to(wi, { yPercent: 0, duration: 1.25, stagger: 0.06, ease: "power4.out", scrollTrigger: Object.assign({ trigger: el }, ST) });
+      } else {
+        gsap.to(el, { opacity: 1, y: 0, duration: 1.1, ease: "power3.out", clearProps: "transform,opacity", scrollTrigger: Object.assign({ trigger: el }, ST) });
+      }
+    });
+    gsap.from($(".footer"), { opacity: 0, y: 30, duration: 1, ease: "power3.out", scrollTrigger: { trigger: ".footer", start: "top 98%", once: true } });
+
+    /* 3. Parallaxe douce */
+    $(".hero-photo .photo-frame img").forEach(function (img) {
+      gsap.to(img, { yPercent: -13, ease: "none", scrollTrigger: { trigger: img.closest(".hero-photo"), start: "top bottom", end: "bottom top", scrub: 0.9 } });
+    });
+    $(".shot-cap").forEach(function (img) {
+      gsap.fromTo(img, { yPercent: -5 }, { yPercent: 5, ease: "none", scrollTrigger: { trigger: img.closest(".shot"), start: "top bottom", end: "bottom top", scrub: 0.9 } });
+    });
+    if ($(".hero-copy").length) {
+      gsap.to(".hero-copy", { y: -70, opacity: 0.1, ease: "none", scrollTrigger: { trigger: ".hero", start: "top 12%", end: "bottom top", scrub: 0.9 } });
+    }
+    /* 4. Frise du parcours : la ligne se dessine, les points s'allument */
+    $(".steps").forEach(function (st) {
+      ScrollTrigger.create({ trigger: st, start: "top 60%", end: "bottom 60%", scrub: 0.6, onUpdate: function (self) { st.style.setProperty("--tl", self.progress.toFixed(4)); } });
+      $(".step", st).forEach(function (step) {
+        ScrollTrigger.create({ trigger: step, start: "top 62%", toggleClass: { targets: step, className: "is-on" } });
+      });
+    });
+    ScrollTrigger.refresh();
+  }
+
+  /* Haut de page */
+  var topBtn = document.getElementById("toTop");
+  if (topBtn) topBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    if (lenis) lenis.scrollTo(0, { duration: 1.6 }); else window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  });
+  window.addEventListener("load", function () { if (useGSAP) ScrollTrigger.refresh(); });
+
+
+  /* ---------- Curseur : point + cercle qui suit, zone d'ombre au survol ---------- */
+  if (!reduce && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    var aura = document.createElement("div"); aura.className = "c-aura"; aura.setAttribute("aria-hidden", "true");
+    var ring = document.createElement("div"); ring.className = "c-ring"; ring.setAttribute("aria-hidden", "true");
+    ring.innerHTML = '<div class="c-in"><span class="c-label">' + (LANG === "en" ? "View" : "Voir") + "</span></div>";
+    var dot = document.createElement("div"); dot.className = "c-dot"; dot.setAttribute("aria-hidden", "true");
+    document.body.prepend(aura);
+    document.body.appendChild(ring); document.body.appendChild(dot);
+    root.classList.add("has-cursor");
+
+    var mx = -200, my = -200, rx = mx, ry = my, ax = mx, ay = my, run = false, shown = false;
+    var paint = function () {
+      rx += (mx - rx) * 0.22; ry += (my - ry) * 0.22;
+      ax += (mx - ax) * 0.08; ay += (my - ay) * 0.08;
+      ring.style.transform = "translate3d(" + rx.toFixed(1) + "px," + ry.toFixed(1) + "px,0)";
+      aura.style.transform = "translate3d(" + ax.toFixed(1) + "px," + ay.toFixed(1) + "px,0)";
+      if (Math.abs(mx - rx) > 0.1 || Math.abs(my - ry) > 0.1 || Math.abs(mx - ax) > 0.1 || Math.abs(my - ay) > 0.1) requestAnimationFrame(paint);
+      else run = false;
+    };
+    var setOn = function (on) { root.classList.toggle("cursor-on", on); shown = on; };
+    window.addEventListener("pointermove", function (e) {
+      if (e.pointerType === "touch") return;
+      mx = e.clientX; my = e.clientY;
+      dot.style.transform = "translate3d(" + mx + "px," + my + "px,0)";
+      if (!shown) { rx = ax = mx; ry = ay = my; setOn(true); }
+      if (!run) { run = true; requestAnimationFrame(paint); }
+    }, { passive: true });
+    document.addEventListener("mouseleave", function () { setOn(false); });
+    document.addEventListener("mouseenter", function () { if (mx > -100) setOn(true); });
+
+    var HOVER = "a[href], button, [role=button], [role=tab], summary, .shot, .slide, .pillars li, .skill, .step, .chips span, .next-page";
+    var cl = root.classList;
+    document.addEventListener("pointerover", function (e) {
+      var t = e.target.closest ? e.target : null;
+      if (!t) return;
+      var view = !!t.closest(".shot");
+      var hov = !view && !!t.closest(HOVER);
+      cl.toggle("cursor-view", view);
+      cl.toggle("cursor-hover", hov);
+    }, { passive: true });
+    document.addEventListener("pointerdown", function () { cl.add("cursor-down"); });
+    document.addEventListener("pointerup", function () { cl.remove("cursor-down"); });
+  }
+
+  /* ---------- Séquence d'ouverture : préchargeur, rideau ou rien ---------- */
+  var intro = root.dataset.intro || "none";
+  var preEl = document.querySelector(".preloader");
+  if (intro === "preloader" && preEl && !reduce) {
+    if (lenis) lenis.stop();
+    var numEl = document.getElementById("plNum"), barEl = document.getElementById("plBar");
+    var t0 = performance.now(), loaded = document.readyState === "complete", end = false;
+    window.addEventListener("load", function () { loaded = true; });
+    var frame = function (now) {
+      var p = Math.min((now - t0) / 1500, 1);
+      var shown = loaded ? p : Math.min(p, 0.9);
+      numEl.textContent = ("00" + Math.round(shown * 100)).slice(-3);
+      barEl.style.transform = "scaleX(" + shown.toFixed(3) + ")";
+      if (shown >= 1 || now - t0 > 6000) {
+        if (end) return; end = true;
+        numEl.textContent = "100"; barEl.style.transform = "scaleX(1)";
+        setTimeout(function () {
+          preEl.classList.add("done");
+          setTimeout(startMotion, 450);
+          setTimeout(function () { preEl.remove(); if (lenis) lenis.start(); }, 1100);
+        }, 250);
+        return;
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  } else if (intro === "curtain" && curtainEl && !reduce) {
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+      curtainEl.classList.remove("instant", "cover");
+      curtainEl.classList.add("exit");
+      setTimeout(startMotion, 300);
+      setTimeout(function () {
+        curtainEl.classList.add("instant"); curtainEl.classList.remove("exit");
+        void curtainEl.offsetWidth; curtainEl.classList.remove("instant");
+      }, 900);
+    }); });
+  } else {
+    if (preEl) preEl.remove();
+    root.classList.remove("is-loading-page");
+    startMotion();
+  }
+  /* Filet de sécurité : si quelque chose bloque, le contenu s'affiche quand même */
+  setTimeout(startMotion, 9000);
 })();
