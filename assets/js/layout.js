@@ -14,14 +14,14 @@
       nav: [["accueil", "index.html", "Accueil"], ["apropos", "apropos.html", "À propos"], ["competences", "competences.html", "Compétences"], ["projets", "projets.html", "Projets"], ["parcours", "parcours.html", "Parcours"]],
       cta: "Me contacter", home: "Robert BAKO, accueil", navLabel: "Navigation principale",
       theme: "Choisir le thème", themeMenu: "Thème", auto: "Automatique (appareil)", light: "Clair", dark: "Sombre",
-      menu: "Ouvrir le menu", menuOpen: "Menu", menuClose: "Fermer", rights: "Tous droits réservés", top: "Haut de page",
+      menu: "Ouvrir le menu", menuOpen: "Menu", menuClose: "Fermer", tag: "Développeur Full Stack &amp; IA<br>Burkina Faso", rights: "Tous droits réservés", top: "Haut de page",
       switchCode: "EN", switchLabel: "Switch to English", switchLang: "en"
     },
     en: {
       nav: [["accueil", "index.html", "Home"], ["apropos", "apropos.html", "About"], ["competences", "competences.html", "Skills"], ["projets", "projets.html", "Projects"], ["parcours", "parcours.html", "Journey"]],
       cta: "Contact me", home: "Robert BAKO, home", navLabel: "Main navigation",
       theme: "Choose theme", themeMenu: "Theme", auto: "Automatic (device)", light: "Light", dark: "Dark",
-      menu: "Open menu", menuOpen: "Menu", menuClose: "Close", rights: "All rights reserved", top: "Back to top",
+      menu: "Open menu", menuOpen: "Menu", menuClose: "Close", tag: "Full Stack &amp; AI developer<br>Burkina Faso", rights: "All rights reserved", top: "Back to top",
       switchCode: "FR", switchLabel: "Passer en français", switchLang: "fr"
     }
   }[LANG];
@@ -53,17 +53,17 @@
   document.body.prepend(bar);
 
   /* ---------- Menu ---------- */
-  var num = function (n) { return "<i>0" + n + "</i>"; };
-  var links = T.nav.map(function (i, k) {
-    return '<a href="' + i[1] + '"' + (i[0] === page ? ' aria-current="page"' : "") + ">" + num(k + 1) + i[2] + "</a>";
-  }).join("");
-  links += '<a class="nav-cta" href="contact.html"' + (page === "contact" ? ' aria-current="page"' : "") + ">" + num(T.nav.length + 1) + T.cta + "</a>";
+  var link = function (href, label, k, current, cls) {
+    return '<a' + (cls ? ' class="' + cls + '"' : "") + ' href="' + href + '"' + (current ? ' aria-current="page"' : "") + ' style="--i:' + k + '"><i>0' + (k + 1) + '</i><span class="nl-mask"><span>' + label + "</span></span></a>";
+  };
+  var links = T.nav.map(function (i, k) { return link(i[1], i[2], k, i[0] === page); }).join("") +
+    link("contact.html", T.cta, T.nav.length, page === "contact", "nav-cta");
 
-  var foot = [];
-  if (SITE.email) foot.push('<a href="mailto:' + SITE.email + '">' + SITE.email + "</a>");
-  if (SITE.linkedin) foot.push('<a href="' + SITE.linkedin + '" target="_blank" rel="noopener">LinkedIn</a>');
-  if (SITE.github) foot.push('<a href="' + SITE.github + '" target="_blank" rel="noopener">GitHub</a>');
-  if (SITE.whatsapp) foot.push('<a href="https://wa.me/' + SITE.whatsapp.replace(/\D/g, "") + '" target="_blank" rel="noopener">WhatsApp</a>');
+  var soc = [];
+  if (SITE.linkedin) soc.push('<a href="' + SITE.linkedin + '" target="_blank" rel="noopener">LinkedIn</a>');
+  if (SITE.github) soc.push('<a href="' + SITE.github + '" target="_blank" rel="noopener">GitHub</a>');
+  if (SITE.whatsapp) soc.push('<a href="https://wa.me/' + SITE.whatsapp.replace(/\D/g, "") + '" target="_blank" rel="noopener">WhatsApp</a>');
+  var foot = (SITE.email ? '<a href="mailto:' + SITE.email + '">' + SITE.email + "</a>" : "") + (soc.length ? '<div class="nav-soc">' + soc.join("") + "</div>" : "");
 
   /* Lien vers la même page dans l'autre langue */
   var file = page === "" ? "index.html" : (location.pathname.split("/").pop() || "index.html");
@@ -91,7 +91,10 @@
       "</div>" +
       '<button class="menu-toggle" id="menuToggle" type="button" aria-label="' + T.menu + '" aria-expanded="false" aria-controls="nav"><span class="mt-label" aria-hidden="true"><span>' + T.menuOpen + "</span><span>" + T.menuClose + '</span></span><span class="mt-lines" aria-hidden="true"><i></i><i></i></span></button>' +
       "</div>" +
-      '<nav class="nav" id="nav" data-lenis-prevent aria-label="' + T.navLabel + '">' + links + (foot.length ? '<div class="nav-foot">' + foot.join("") + "</div>" : "") + "</nav>";
+      '<nav class="nav" id="nav" data-lenis-prevent aria-label="' + T.navLabel + '">' +
+      '<span class="nav-wipe" aria-hidden="true"></span><span class="nav-glow" aria-hidden="true"></span>' +
+      '<div class="nav-in"><div class="nav-links">' + links + "</div>" +
+      '<aside class="nav-side"><figure class="nav-photo"><img src="' + B + 'assets/images/robert-bako.jpg" alt="" loading="lazy"></figure><p class="nav-tag">' + T.tag + "</p>" + (foot ? '<div class="nav-foot">' + foot + "</div>" : "") + "</aside></div></nav>";
   }
 
   var footer = document.getElementById("site-footer");
